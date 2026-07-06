@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF 万能工具箱</title>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f0f13;
+      --surface: #1a1a24;
+      --primary: #6c63ff;
+      --primary-hover: #7b73ff;
+      --accent: #ff6584;
+      --text: #eaeaea;
+      --muted: #888899;
+      --border: #2e2e3e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+    .top-bar {
+      width: 100%;
+      max-width: 800px;
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 0.5rem;
+    }
+    .lang-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.4rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+    .lang-btn:hover { border-color: var(--primary); color: var(--text); }
+    h1 {
+      font-size: 2.4rem;
+      margin-bottom: 1.5rem;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .container {
+      background: var(--surface);
+      padding: 2rem;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 800px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+      position: relative;
+    }
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 3rem 2rem;
+      text-align: center;
+      margin-bottom: 1.5rem;
+      transition: all 0.3s;
+      cursor: pointer;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--primary);
+      background: rgba(108, 99, 255, 0.08);
+    }
+    .drop-zone p {
+      font-size: 1.1rem;
+      color: var(--muted);
+    }
+    .file-list {
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .file-list .file-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.3rem 0;
+    }
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1rem;
+    }
+    @media (min-width: 600px) {
+      .tools { grid-template-columns: repeat(4, 1fr); }
+    }
+    .tool-btn {
+      padding: 1.2rem 0.8rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: rgba(255,255,255,0.03);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: all 0.25s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .tool-btn:hover:not(:disabled) {
+      background: var(--primary);
+      border-color: var(--primary);
+      transform: translateY(-3px);
+      box-shadow: 0 6px 20px rgba(108, 99, 255, 0.3);
+    }
+    .tool-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .tool-btn .icon { font-size: 1.6rem; }
+    .status {
+      margin-top: 1.5rem;
+      text-align: center;
+      font-size: 0.9rem;
+      color: var(--muted);
+      min-height: 1.5em;
+    }
+    .status.success { color: #4ade80; }
+    .status.error { color: var(--accent); }
+    footer {
+      margin-top: 2rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    footer a { color: var(--primary); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <button class="lang-btn" id="lang-btn" onclick="toggleLang()">English</button>
+  </div>
+
+  <h1 id="title">PDF 万能工具箱</h1>
+
+  <div class="container">
+    <div id="drop-zone" class="drop-zone">
+      <p id="drop-hint">&#128230; 拖拽 PDF 文件到这里，或点击选择</p>
+      <input type="file" id="file-input" multiple accept=".pdf" hidden />
+    </div>
+    <div id="file-list" class="file-list"></div>
+    <div class="tools">
+      <button class="tool-btn" id="btn-merge" disabled onclick="mergePDFs()">
+        <span class="icon">&#128279;</span><span data-i18n="merge">合并 PDF</span>
+      </button>
+      <button class="tool-btn" id="btn-compress" disabled onclick="compressPDF()">
+        <span class="icon">&#128220;</span><span data-i18n="compress">压缩 PDF</span>
+      </button>
+      <button class="tool-btn" id="btn-watermark" disabled onclick="addWatermark()">
+        <span class="icon">&#128167;</span><span data-i18n="watermark">添加水印</span>
+      </button>
+      <button class="tool-btn" id="btn-image" disabled onclick="convertToImages()">
+        <span class="icon">&#128444;</span><span data-i18n="toimg">转为图片</span>
+      </button>
+    </div>
+    <div id="status" class="status"></div>
+  </div>
+
+  <footer>
+    Powered by <a href="https://github.com/Stirling-Tools/Stirling-PDF" target="_blank">Stirling-PDF</a> &middot;
+    <a href="https://pdf-lib.js.org/" target="_blank">pdf-lib</a>
+  </footer>
+
+  <script>
+    // ── i18n ──
+    const i18n = {
+      zh: {
+        title: 'PDF 万能工具箱',
+        hint: '\u{1F4E6} 拖拽 PDF 文件到这里，或点击选择',
+        merge: '合并 PDF',
+        compress: '压缩 PDF',
+        watermark: '添加水印',
+        toimg: '转为图片',
+        selectAtLeast2: '请至少选择两个 PDF 文件进行合并。',
+        selectAtLeast1: '请先上传 PDF 文件。',
+        merging: '正在合并…',
+        merged: '合并完成！文件已开始下载。',
+        compressing: '正在压缩优化…',
+        compressed: '压缩完成！文件已开始下载。',
+        watermarking: '正在添加水印…',
+        watermarked: '水印添加完成！文件已开始下载。',
+        imgNote: '纯前端转图片需要较重的 WebAssembly 依赖。\n在完整版 Stirling-PDF 中，这由 Ghostscript / LibreOffice 完成。\n\n本 Demo 的「合并」和「水印」功能已完整可用！',
+        ready: '就绪。',
+        langBtn: 'English'
+      },
+      en: {
+        title: 'PDF Toolbox',
+        hint: '\u{1F4E6} Drag & drop PDFs here, or click to select',
+        merge: 'Merge PDFs',
+        compress: 'Compress PDF',
+        watermark: 'Add Watermark',
+        toimg: 'To Images',
+        selectAtLeast2: 'Please select at least 2 PDFs to merge.',
+        selectAtLeast1: 'Please upload PDF files first.',
+        merging: 'Merging\u2026',
+        merged: 'Merge complete! Download started.',
+        compressing: 'Compressing\u2026',
+        compressed: 'Compression complete! Download started.',
+        watermarking: 'Adding watermark\u2026',
+        watermarked: 'Watermark added! Download started.',
+        imgNote: 'Client-side PDF-to-Image requires heavy WebAssembly.\nIn full Stirling-PDF this is handled by Ghostscript / LibreOffice.\n\nThe Merge and Watermark features are fully functional here!',
+        ready: 'Ready.',
+        langBtn: '\u4E2D\u6587'
+      }
+    };
+    let lang = 'zh';
+
+    function t(key) { return i18n[lang][key] || key; }
+
+    function toggleLang() {
+      lang = lang === 'zh' ? 'en' : 'zh';
+      applyLang();
+    }
+
+    function applyLang() {
+      document.getElementById('title').textContent = t('title');
+      document.getElementById('drop-hint').textContent = t('hint');
+      document.getElementById('lang-btn').textContent = t('langBtn');
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        el.textContent = t(el.dataset.i18n);
+      });
+      setStatus(t('ready'));
+    }
+
+    // ── file handling ──
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const fileListEl = document.getElementById('file-list');
+    const statusEl = document.getElementById('status');
+    let loadedFiles = [];
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      handleFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+    async function handleFiles(fileList) {
+      loadedFiles = [];
+      fileListEl.innerHTML = '';
+      for (const file of fileList) {
+        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+          const buf = await file.arrayBuffer();
+          loadedFiles.push({ name: file.name, data: buf });
+          fileListEl.innerHTML += '<div class="file-item">\u{1F4C4} ' + file.name + '</div>';
+        }
+      }
+      updateButtons();
+    }
+
+    function updateButtons() {
+      const n = loadedFiles.length;
+      document.getElementById('btn-merge').disabled = n < 2;
+      document.getElementById('btn-compress').disabled = n < 1;
+      document.getElementById('btn-watermark').disabled = n < 1;
+      document.getElementById('btn-image').disabled = n < 1;
+    }
+
+    function setStatus(msg, type) {
+      statusEl.textContent = msg;
+      statusEl.className = 'status' + (type ? ' ' + type : '');
+    }
+
+    // ── tools ──
+    async function mergePDFs() {
+      if (loadedFiles.length < 2) return alert(t('selectAtLeast2'));
+      try {
+        setStatus(t('merging'));
+        const { PDFDocument } = PDFLib;
+        const merged = await PDFDocument.create();
+        for (const f of loadedFiles) {
+          const src = await PDFDocument.load(f.data);
+          const pages = await merged.copyPages(src, src.getPageIndices());
+          pages.forEach(p => merged.addPage(p));
+        }
+        download(await merged.save(), 'merged.pdf');
+        setStatus(t('merged'), 'success');
+      } catch (e) { setStatus(e.message, 'error'); }
+    }
+
+    async function compressPDF() {
+      if (loadedFiles.length < 1) return alert(t('selectAtLeast1'));
+      try {
+        setStatus(t('compressing'));
+        const { PDFDocument } = PDFLib;
+        const src = await PDFDocument.load(loadedFiles[0].data);
+        download(await src.save({ useObjectStreams: true }), 'compressed.pdf');
+        setStatus(t('compressed'), 'success');
+      } catch (e) { setStatus(e.message, 'error'); }
+    }
+
+    async function addWatermark() {
+      if (loadedFiles.length < 1) return alert(t('selectAtLeast1'));
+      try {
+        setStatus(t('watermarking'));
+        const { PDFDocument, rgb, StandardFonts } = PDFLib;
+        const src = await PDFDocument.load(loadedFiles[0].data);
+        const font = await src.embedFont(StandardFonts.Helvetica);
+        for (const page of src.getPages()) {
+          const { width, height } = page.getSize();
+          page.drawText('WATERMARK', {
+            x: width / 2 - 140,
+            y: height / 2,
+            size: 48,
+            font,
+            color: rgb(0.85, 0.85, 0.85),
+            rotate: { type: 'degrees', angle: 45 },
+            opacity: 0.4
+          });
+        }
+        download(await src.save(), 'watermarked.pdf');
+        setStatus(t('watermarked'), 'success');
+      } catch (e) { setStatus(e.message, 'error'); }
+    }
+
+    function convertToImages() {
+      alert(t('imgNote'));
+      setStatus(t('ready'));
+    }
+
+    function download(bytes, name) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  </script>
+</body>
+</html>
